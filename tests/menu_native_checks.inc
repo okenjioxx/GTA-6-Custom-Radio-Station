@@ -94,9 +94,19 @@ static int check_native_radio(){
     REQUIRE(row("ytm").tab=="SOURCES" && row("ytm").enabled);
     REQUIRE(row("ytm_launch").tab=="ADVANCED" && row("ytm_launch").section=="YTM-RS");
     REQUIRE(!row("ytm_launch").enabled);
-    REQUIRE(change("ytm",1) && row("ytm_launch").enabled);
-    REQUIRE(change("ytm",0) && !row("ytm_launch").enabled);
+    // NativePane only accepts events from the active tab. Exercise the same
+    // navigation as a player, not an event for a row on a different tab.
+    REQUIRE(!change("ytm",1));
+    n.tab(1);
+    REQUIRE(change("ytm",1) && data["ytm"]=="1" && row("ytm_launch").enabled);
+    n.tab(5);
+    REQUIRE(change("ytm_launch",0) && data["ytm_launch"]=="0");
+    REQUIRE(change("ytm_launch",1) && data["ytm_launch"]=="1");
+    n.tab(1);
+    REQUIRE(change("ytm",0) && data["ytm"]=="0" && !row("ytm_launch").enabled);
+    n.tab(0);
     data.erase("ytm");
+    data.erase("ytm_launch");
     saves=0;
     REQUIRE(row("volume").kind==NativeRow::slider && row("world_genre").kind==NativeRow::choice);
     REQUIRE(row("files.open").kind==NativeRow::action && row("station_name").kind==NativeRow::action);
