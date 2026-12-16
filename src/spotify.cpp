@@ -51,7 +51,7 @@ enum : LONG { kCmdNext = 1, kCmdPrev = 2, kCmdShuffleOn = 3, kCmdShuffleOff = 4,
               kCmdRepeatOn = 100 };   // kCmdRepeatOn + n: repeat the song n more times (0 = until stopped)
 std::deque<LONG> g_cmds;
 std::atomic<bool> g_want_play{false};
-const char* const kName[4] = {"", "Spotify", "Apple Music", "TIDAL"};
+const char* const kName[5] = {"", "Spotify", "Apple Music", "TIDAL", "ytm-rs"};
 std::atomic<float> g_volume{1.0f};
 std::atomic<int> g_seek_ms{0};
 
@@ -74,9 +74,15 @@ std::wstring lower(std::wstring s)
 
 bool is_spotify_app(const std::wstring& aumid) { return lower(aumid).find(L"spotify") != std::wstring::npos; }
 bool is_tidal_app(const std::wstring& aumid) { return lower(aumid).find(L"tidal") != std::wstring::npos; }   // com.squirrel.TIDAL.TIDAL
+// Windows may report an executable path or an application ID; do not fall back
+// to an unrelated browser media session for this native player.
+bool is_ytm_app(const std::wstring& aumid) {
+    const auto id = lower(aumid);
+    return id.find(L"ytm-rs") != std::wstring::npos || id.find(L"ytm_rs") != std::wstring::npos;
+}
 bool is_app(int target, const std::wstring& aumid)
 {
-    return target == 1 ? is_spotify_app(aumid) : target == 3 ? is_tidal_app(aumid) : apple_is_app(aumid);
+    return target == 1 ? is_spotify_app(aumid) : target == 3 ? is_tidal_app(aumid) : target == 4 ? is_ytm_app(aumid) : apple_is_app(aumid);
 }
 
 bool is_browser(const std::wstring& aumid)
@@ -96,6 +102,7 @@ std::vector<std::wstring> mixer_names(const std::wstring& aumid)
     const std::wstring a = lower(aumid);
     if (is_spotify_app(a)) return {L"spotify.exe"};
     if (is_tidal_app(a)) return {L"tidalplayer.exe", L"tidal.exe"};   // TIDAL renders its audio in TIDALPlayer.exe
+    if (is_ytm_app(a)) return {L"ytm-rs.exe"};
     if (apple_is_app(a)) return apple_mixer_names();
     if (a.find(L"msedge") != std::wstring::npos) return {L"msedge.exe"};
     if (a.find(L"firefox") != std::wstring::npos || a.find(L"308046b0af4a39cb") != std::wstring::npos) return {L"firefox.exe"};
@@ -215,7 +222,7 @@ bool has_album(GlobalSystemMediaTransportControlsSession const& s)
 GlobalSystemMediaTransportControlsSession pick(GlobalSystemMediaTransportControlsSessionManager const& mgr, int target, std::string_view player)
 {
     GlobalSystemMediaTransportControlsSession app{nullptr}, browser{nullptr}, any_browser{nullptr};
-    if (target < 1 || target > 3) return app;
+    if (target < 1 || target > 4) return app;
     for (auto const& s : mgr.GetSessions()) {
         const std::wstring id{s.SourceAppUserModelId()};
         if (!app && is_app(target, id)) app = s;
@@ -224,7 +231,7 @@ GlobalSystemMediaTransportControlsSession pick(GlobalSystemMediaTransportControl
             if (!browser && has_album(s)) browser = s;
         }
     }
-    if (player == "app") return app;
+    if (target == 4 || player == "app") return app;
     if (player == "browser") return any_browser;
     return app ? app : browser;
 }
@@ -233,6 +240,17 @@ void launch_app(int target)
 {
     if (target == 1) ShellExecuteW(nullptr, L"open", L"spotify:", nullptr, nullptr, SW_SHOWMINNOACTIVE);
     else if (target == 3) ShellExecuteW(nullptr, L"open", L"tidal:", nullptr, nullptr, SW_SHOWMINNOACTIVE);   // protocol registered by the TIDAL desktop app
+    else if (target == 4) {
+        // The installed and portable ytm-rs builds register their URL protocol.
+        auto result = ShellExecuteW(nullptr, L"open", L"ytm-rs:", nullptr, nullptr, SW_SHOWMINNOACTIVE);
+        if (reinterpret_cast<INT_PTR>(result) <= 32) {
+            wchar_t base[MAX_PATH]{};
+            if (GetEnvironmentVariableW(L"LOCALAPPDATA", base, MAX_PATH)) {
+                const auto exe = std::wstring(base) + L"\\Programs\\ytm-rs\\ytm-rs.exe";
+                ShellExecuteW(nullptr, L"open", exe.c_str(), nullptr, nullptr, SW_SHOWMINNOACTIVE);
+            }
+        }
+    }
     else apple_launch_app();
 }
 
@@ -415,8 +433,8 @@ void run()
             }
             if (!logged_none) {
                 logged_none = true;
-                L("media: no %s player is open (start the %s app, or play something in the web player)", kName[target],
-                  kName[target]);
+                if (target == 4) L("media: no ytm-rs session; open the app and enable system media controls");
+                else L("media: no %s player is open (start the %s app, or play something in the web player)", kName[target], kName[target]);
             }
             if (SpotifySelection::should_launch(activation,g_want_play.load(),launched) &&
                 activation==g_selection.current() && !g_quit) {
@@ -604,7 +622,7 @@ void run()
                 // The capturable desktop players: Spotify.exe, Apple Music, and TIDAL (its audio
                 // renders in the child TIDALPlayer.exe, inside the captured process tree).
                 g_state.desktop_app = (target == 1 && is_spotify_app(aumid)) || (target == 2 && apple_is_app(aumid)) ||
-                                      (target == 3 && is_tidal_app(aumid));
+                                      (target == 3 && is_tidal_app(aumid)) || (target == 4 && is_ytm_app(aumid));
                 g_state.playing = playing;
                 g_state.title = narrow(title);
                 g_state.artist = narrow(artist);
@@ -758,12 +776,12 @@ void helper_log(const char* fmt, ...)
 
 } // namespace
 
-void spotify_set_available(bool spotify, bool apple, bool tidal)
+void spotify_set_available(bool spotify, bool apple, bool tidal, bool ytm)
 {
     {
         std::lock_guard<std::mutex> lk(g_service_mu);
-        g_available = spotify || apple || tidal;
-        g_capture = spotify || apple || tidal;   // all three are captured through the game (process loopback)
+        g_available = spotify || apple || tidal || ytm;
+        g_capture = spotify || apple || tidal || ytm;   // all desktop players use process loopback
     }
     g_service_cv.notify_one();
 }
@@ -796,10 +814,14 @@ bool streaming_app_installed(int target)
     // (Store builds keep their files elsewhere but still register the protocol).
     if (target == 1) return protocol_registered(L"spotify") || file_installed(L"APPDATA", L"Spotify\\Spotify.exe");
     if (target == 3) return protocol_registered(L"tidal") || file_installed(L"LOCALAPPDATA", L"TIDAL\\TIDAL.exe");
+    if (target == 4) return protocol_registered(L"ytm-rs") ||
+        file_installed(L"LOCALAPPDATA", L"Programs\\ytm-rs\\ytm-rs.exe");
     return false;
 }
 
 void set_app_installed_probe(bool (*probe)(int)) { g_app_installed_probe = probe; }
+
+void spotify_set_ytm_launch(bool launch) { g_selection.ytm_preferences(launch); }
 
 void spotify_set_tidal_launch(bool launch) { g_selection.tidal_preferences("auto", launch); }
 
@@ -816,6 +838,7 @@ void spotify_start(LogFn log, const SpotifyConfig& cfg)
     g_log = log;
     g_selection.preferences(cfg.player, cfg.launch);
     g_selection.apple_preferences(cfg.apple_player, cfg.apple_launch);
+    g_selection.ytm_preferences(cfg.ytm_launch);
     g_selection.tidal_preferences("auto", cfg.tidal_launch);   // TIDAL: app only (no player choice)
     g_stopping = false;
     // Serialize potentially slow OS startup/teardown away from the tick, including rapid

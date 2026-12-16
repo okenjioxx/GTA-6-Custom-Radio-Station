@@ -284,7 +284,8 @@ bool Menu::show_field(const Field &f, Tier tier) const {
         if (f.key == "spotify_boost") return audio_path() == AudioPath::game && upper(get("spotify_player")) != "BROWSER"
             && !opened_without_spotify_capture;
     }
-    if (f.key == "hide_uninstalled") return get("spotify") == "1" || get("tidal") == "1";
+    if (f.key == "ytm_launch") return get("ytm") == "1";
+    if (f.key == "hide_uninstalled") return get("spotify") == "1" || get("tidal") == "1" || get("ytm") == "1";
     if (f.key == "apple_music_player" || f.key == "apple_music_launch" || f.key == "apple_music_boost") {
         if (get("apple_music") != "1") return false;
         if (f.key == "apple_music_launch") return upper(get("apple_music_player")) != "BROWSER";

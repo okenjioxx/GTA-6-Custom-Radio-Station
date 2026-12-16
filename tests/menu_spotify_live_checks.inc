@@ -47,7 +47,7 @@ static int check_spotify_live(const fs::path &root) {
     std::vector<fm::Station> crowded(fm::RadioEngine::kMaxLibraryStations,{L"Library","plex:x",true});
     crowded[0]={L"Local Music",""};
     g_engine.start(&logf,std::move(crowded),{},false,35,0);
-    g_has_local=true; g_spotify_station=-1; g_apple_station=-1; g_tidal_station=-1;
+    g_has_local=true; g_spotify_station=-1; g_apple_station=-1; g_tidal_station=-1; g_ytm_station=-1;
     REQUIRE(!can_add_nonlocal_source());
     REQUIRE(save("spotify","0","1").empty() && g_cfg.spotify);
     REQUIRE(g_spotify_station==fm::RadioEngine::kMaxLibraryStations && !can_add_nonlocal_source());
@@ -60,6 +60,14 @@ static int check_spotify_live(const fs::path &root) {
     g_tidal_station=-1; // the crowded engine replaced the earlier one
     // TIDAL has a slot of its own too, so a full library still leaves room for it.
     REQUIRE(save("tidal","0","1").empty() && g_cfg.tidal && g_tidal_station==fm::RadioEngine::kMaxLibraryStations+2);
+    // A fourth desktop source retains a dedicated slot and must never alias another.
+    fm::set_app_installed_probe(apps_missing);
+    REQUIRE(save("ytm","0","1")=="ytm-rs is not installed, so its source stays hidden." && !g_cfg.ytm);
+    fm::set_app_installed_probe(apps_installed);
+    REQUIRE(save("ytm","0","1").empty() && g_cfg.ytm && g_ytm_station==fm::RadioEngine::kMaxLibraryStations+3);
+    REQUIRE(save("ytm_launch","1","0").empty() && !g_cfg.ytm_launch);
+    REQUIRE(save("ytm","1","0").empty() && g_engine.station_off(g_ytm_station));
+    REQUIRE(save("ytm","0","1").empty() && !g_engine.station_off(g_ytm_station));
     fm::SpotifySelection selection;
     selection.preferences("app",false);
     auto a=selection.select(1);
@@ -72,6 +80,17 @@ static int check_spotify_live(const fs::path &root) {
     selection.apple_preferences("window",false);
     auto c=selection.select(2);
     REQUIRE(fm::SpotifySelection::target(c)==2 && fm::SpotifySelection::player(c)=="window" && !fm::SpotifySelection::launch(c));
+    selection.ytm_preferences(true);
+    const auto d=selection.select(4);
+    REQUIRE(fm::SpotifySelection::target(d)==4 && fm::SpotifySelection::player(d)=="app" && fm::SpotifySelection::launch(d));
+    fm::SpotifySelection receiver;
+    receiver.receive(d);
+    REQUIRE(receiver.current()==d && receiver.target(d)==4);
+    selection.ytm_preferences(false);
+    REQUIRE(selection.select(4)==d);
+    selection.select(1);
+    const auto e=selection.select(4);
+    REQUIRE(e!=d && selection.target(e)==4 && !selection.launch(e) && selection.player(e)=="app");
     std::cout << "PASS: Spotify, Apple Music and TIDAL toggles, stable slots, fallback, capacity, installed-app gating, and next-selection preferences (offline).\n";
     return 0;
 }

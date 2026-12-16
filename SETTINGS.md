@@ -18,7 +18,7 @@ Own-player settings apply only when the mod plays audio itself. When game audio 
 | `volume` | Settings | `90` | Sets Custom Radio volume independently. With game audio, 90% Custom roughly matches built-in stations at 100%; track loudness can differ. |
 | `game_radio_volume` | Settings | `100` | Scales the built-in stations separately from Custom Radio. 100% leaves their level unchanged. The game's Media slider still applies, and the stock-volume adjustment needs its hook. |
 | `shuffle` | Settings | `1` | Shuffles local, YouTube and Plex tracks. When Spotify is selected, the mod also asks its player to change shuffle. |
-| `repeat_count` | Settings | `1` | How many more times the song plays when you repeat it (hold `pad_wheel_hold_repeat`, R3 by default). `0` repeats it until you hold R3 again or change the song. Works on local music, YouTube, Plex, and Spotify / Apple Music / TIDAL (the mod takes the app back to the start of the song just before it ends). |
+| `repeat_count` | Settings | `1` | How many more times the song plays when you repeat it (hold `pad_wheel_hold_repeat`, R3 by default). `0` repeats it until you hold R3 again or change the song. Works on local music, YouTube, Plex, and Spotify / Apple Music / TIDAL / ytm-rs (the mod takes the app back to the start of the song just before it ends). |
 | `radio_clock` | Settings | `1` | Keeps track libraries moving while tuned away or out of range. It does not advance Spotify or live streams, or run while paused. |
 | `pause_when_unfocused` | Settings | `0` | Pauses Custom when you switch to another app. The radio settings window still counts as part of the game. |
 | `level_songs` | Settings | `1` | Evens out local, YouTube and Plex track loudness. Uses ReplayGain when present; otherwise the mod measures loudness in the background. Starts with the next track. |
@@ -180,4 +180,6 @@ If the game is set to open the radio wheel with a single **press** of D-pad Left
 | `apple_music_boost` | Advanced | `0` | Adds gain to Apple Music audio captured and played through the game. Uses desktop app capture and adds gain on top of automatic leveling. The slider runs from -12 to +18 dB (40% = 0 dB). The web player is unaffected. Opening Settings does not rewrite an older out-of-range INI value. |
 | `tidal` | Settings | `1` | Adds TIDAL to Custom Radio's sources. The desktop app plays through the game like Spotify does (no web player). Changes the source list when saved. |
 | `tidal_launch` | Advanced | `1` | Starts the closed TIDAL desktop app when you request playback. Used the next time you select TIDAL. |
-| `hide_uninstalled` | Settings | `1` | Hides streaming sources whose app is not installed on this PC (Spotify and TIDAL are checked; Apple Music is not). 0 = show every source you enabled. |
+| `ytm` | Settings | `0` | Adds the ytm-rs desktop player to Custom Radio. Enable system media controls in ytm-rs. |
+| `ytm_launch` | Advanced | `1` | Starts ytm-rs when its source is selected and playback is requested. |
+| `hide_uninstalled` | Settings | `1` | Hides streaming sources whose app is not installed on this PC (Spotify, TIDAL and ytm-rs are checked; Apple Music is not). 0 = show every source you enabled. |

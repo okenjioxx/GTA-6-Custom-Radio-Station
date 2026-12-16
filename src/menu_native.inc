@@ -70,6 +70,7 @@ constexpr Placement settings_order[]={
     {"apple_music_launch",advanced_tab,"Apple Music","Open Apple Music if closed"},
     {"apple_music_boost",advanced_tab,"Apple Music","Apple Music boost"},
     {"tidal_launch",advanced_tab,"TIDAL","Open TIDAL if closed"},
+    {"ytm_launch",advanced_tab,"ytm-rs","Open ytm-rs if closed"},
 
     {"pad_pause",advanced_tab,pad_section,"Play / pause"},
     {"pad_next_track",advanced_tab,pad_section,"Next song","pad_wheel_next_track"},
@@ -259,6 +260,8 @@ void NativePane::refresh(){
                     paragraph("Set Preload to Songs first.");
                 else if(key=="youtube_preload_mb")
                     paragraph("Set Preload to Size first.");
+                else if(key=="ytm_launch" && value("ytm")!="1")
+                    paragraph("Turn on ytm-rs in Sources.");
                 else if(key.starts_with("apple_music_") && value("apple_music")!="1")
                     paragraph("Turn on Apple Music in Sources.");
                 else if(key.starts_with("apple_music_") && upper(value("apple_music_player"))=="BROWSER")

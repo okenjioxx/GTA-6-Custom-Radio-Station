@@ -198,6 +198,8 @@ struct Config {
     bool apple_music_launch = true;
     bool tidal = true;                                // "TIDAL" source on Custom
     bool tidal_launch = true;                         // start the TIDAL app when its source is selected
+    bool ytm = false;                                 // opt-in ytm-rs desktop player
+    bool ytm_launch = true;
     bool hide_uninstalled = true;                     // a source whose app is missing stays hidden (Spotify, TIDAL)
     float spotify_boost = 0.0f;                       // dB on top of Spotify's automatic level
     float apple_music_boost = 0.0f;                   // dB on top of Apple Music's automatic level
@@ -467,9 +469,13 @@ const char kDefaultIni[] =
     "tidal=1\n"
     "; 1 = start the TIDAL app when you pick the TIDAL source and no player is open\n"
     "tidal_launch=1\n"
+    "; ytm-rs: desktop player, controlled via Windows system media controls.\n"
+    "ytm=0\n"
+    "; Open ytm-rs when its radio source is selected.\n"
+    "ytm_launch=1\n"
     ";\n"
     "; hide_uninstalled: 1 = a streaming source only appears when its app is installed on this PC\n"
-    "; (Spotify and TIDAL are checked; Apple Music is not). 0 = show every source you enabled.\n"
+    "; (Spotify, TIDAL and ytm-rs are checked; Apple Music is not). 0 = show every source you enabled.\n"
     "hide_uninstalled=1\n"
     ";\n"
     "; With the Spotify app and game_sound=1, Spotify is heard through the game like your music (the app\n"
@@ -705,6 +711,8 @@ Config parse_config(const std::string& text)
         else if (k == "APPLE_MUSIC_LAUNCH") c.apple_music_launch = atoi(v.c_str()) != 0;
         else if (k == "TIDAL") c.tidal = atoi(v.c_str()) != 0;
         else if (k == "TIDAL_LAUNCH") c.tidal_launch = atoi(v.c_str()) != 0;
+        else if (k == "YTM") c.ytm = atoi(v.c_str()) != 0;
+        else if (k == "YTM_LAUNCH") c.ytm_launch = atoi(v.c_str()) != 0;
         else if (k == "HIDE_UNINSTALLED") c.hide_uninstalled = atoi(v.c_str()) != 0;
         else if (k == "YOUTUBE_AUTO_DOWNLOAD") c.yt_auto_download = atoi(v.c_str()) != 0;
         else if (k == "YOUTUBE_AUTO_UPDATE") c.yt_auto_update = atoi(v.c_str()) != 0;
@@ -1848,10 +1856,11 @@ int g_yt_reading = 0;                  // links being read
 
 static int g_spotify_station = -1; // tick-owned, retained when hidden; never identify by display name
 static int g_apple_station = -1;   // tick-owned, retained when hidden; never identify by display name
+static int g_ytm_station = -1;
 static int g_tidal_station = -1;   // same for the TIDAL source
-// Library sources cannot occupy the dedicated Spotify / Apple Music / TIDAL slots or the Local Music fallback.
+// Library sources cannot occupy the dedicated Spotify / Apple Music / TIDAL / ytm-rs slots or the Local Music fallback.
 static size_t library_slot_limit() {
-    return fm::RadioEngine::kMaxStations-(g_spotify_station<0 ? 1 : 0)-(g_apple_station<0 ? 1 : 0)-(g_tidal_station<0 ? 1 : 0)-(g_has_local ? 0 : 1);
+    return fm::RadioEngine::kMaxStations-(g_spotify_station<0 ? 1 : 0)-(g_apple_station<0 ? 1 : 0)-(g_tidal_station<0 ? 1 : 0)-(g_ytm_station<0 ? 1 : 0)-(g_has_local ? 0 : 1);
 }
 bool can_add_nonlocal_source()
 {
@@ -2995,9 +3004,11 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
     // hide_uninstalled: a streaming source only appears when its app is installed (Spotify and
     // TIDAL register a URL protocol on install; the known install folders are the fallback).
     const bool spotify_on = g_cfg.spotify && (!g_cfg.hide_uninstalled || fm::streaming_app_installed(1));
+    const bool ytm_on = g_cfg.ytm && (!g_cfg.hide_uninstalled || fm::streaming_app_installed(4));
     const bool tidal_on = g_cfg.tidal && (!g_cfg.hide_uninstalled || fm::streaming_app_installed(3));
     if (g_cfg.spotify && !spotify_on) logf("custom-radio: Spotify is not installed; its source stays hidden");
     if (g_cfg.tidal && !tidal_on) logf("custom-radio: TIDAL is not installed; its source stays hidden");
+    if (g_cfg.ytm && !ytm_on) logf("custom-radio: ytm-rs is not installed; its source stays hidden");
     g_spotify_station = -1;
     if (spotify_on) {
         g_spotify_station = (int)stations.size();
@@ -3021,6 +3032,11 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
         td.name = L"TIDAL";
         td.media = 3;
         stations.push_back(std::move(td));
+    }
+    g_ytm_station = -1;
+    if (ytm_on) {
+        g_ytm_station = (int)stations.size();
+        stations.push_back({L"ytm-rs", "", false, 4});
     }
     write_text_if_missing(dir + L"\\youtube.txt", kDefaultYoutube);
     std::vector<std::string> yt_urls;
@@ -3099,7 +3115,7 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
     source_ids.fill({});
     for(size_t i=0;i<stations.size();++i){
         const auto& s=stations[i];
-        if(s.media)source_ids[i]=s.media==1?"spotify":s.media==2?"apple":"tidal";
+        if(s.media)source_ids[i]=s.media==1?"spotify":s.media==2?"apple":s.media==3?"tidal":"ytm-rs";
         else if(s.url.empty())source_ids[i]="local";
         else if(s.url.starts_with("plex:")){
             const auto name=s.url.substr(5);
@@ -3134,7 +3150,8 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
         sc.apple_player = g_cfg.apple_music_player;
         sc.apple_launch = g_cfg.apple_music_launch;
         sc.tidal_launch = g_cfg.tidal_launch;
-        fm::spotify_set_available(spotify_on, g_cfg.apple_music, tidal_on);
+        sc.ytm_launch = g_cfg.ytm_launch;
+        fm::spotify_set_available(spotify_on, g_cfg.apple_music, tidal_on, ytm_on);
         fm::spotify_start(&logf, sc);
         fm::spotcap_set_boost_db(g_cfg.spotify_boost);
         fm::spotcap_set_apple_boost_db(g_cfg.apple_music_boost);
